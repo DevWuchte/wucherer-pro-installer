@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - 'wucherer-pro.iss'
+      - 'wucherer-pro.ico'
       - '.github/workflows/build.yml'
   workflow_dispatch:
   schedule:

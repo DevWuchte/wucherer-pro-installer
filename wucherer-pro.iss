@@ -13,6 +13,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=output
 OutputBaseFilename=Wucherer-Pro
+SetupIconFile=wucherer-pro.ico
 Compression=lzma2
 SolidCompression=yes
 DisableProgramGroupPage=yes
