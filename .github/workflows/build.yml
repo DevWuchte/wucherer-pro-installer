@@ -9,6 +9,7 @@ on:
     paths:
       - 'wucherer-pro.iss'
       - 'wucherer-pro.ico'
+      - 'wucherer-pro-installer.bmp'
       - '.github/workflows/build.yml'
   workflow_dispatch:
   schedule:
@@ -30,11 +31,6 @@ jobs:
           $a = $rel.assets | Where-Object { $_.name -match '^rustdesk-[\d\.]+-x86_64\.exe$' } | Select-Object -First 1
           if (-not $a) { throw "Kein x86_64.exe Asset gefunden" }
           Invoke-WebRequest $a.browser_download_url -OutFile rustdesk.exe
-
-      - name: Revalia-Schriftart laden
-        shell: pwsh
-        run: |
-          Invoke-WebRequest "https://raw.githubusercontent.com/google/fonts/main/ofl/revalia/Revalia-Regular.ttf" -OutFile Revalia-Regular.ttf
 
       - name: Installer bauen
         shell: pwsh

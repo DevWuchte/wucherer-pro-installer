@@ -1,6 +1,5 @@
-; Wucherer-Pro Installer: installiert RustDesk still, setzt Server + zufälliges Dauerpasswort + Auto-Update.
-; rustdesk.exe (offizieller Windows-Installer) muss neben dieser Datei liegen (macht die GitHub Action).
-; Revalia-Regular.ttf (Google Font, für den "Wucherer.Pro"-Schriftzug) ebenfalls (macht die GitHub Action).
+; Wucherer.Pro Installer für unbeaufsichtigte Fernwartung.
+; Die GitHub Action lädt RustDesk und baut den Installer aus diesen Projektdateien.
 
 [Setup]
 AppId={{6F1B7C3A-2D4E-4B8A-9E5C-1A7D3F0B9C42}
@@ -14,6 +13,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=output
 OutputBaseFilename=Wucherer-Pro
 SetupIconFile=wucherer-pro.ico
+WizardSmallImageFile=wucherer-pro-installer.bmp
 Compression=lzma2
 SolidCompression=yes
 DisableProgramGroupPage=yes
@@ -29,27 +29,20 @@ SetupWindowTitle=Wucherer.Pro Remote Support – %1
 
 [Files]
 Source: "rustdesk.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
-Source: "Revalia-Regular.ttf"; DestDir: "{tmp}"; Flags: dontcopy
+Source: "wucherer-pro-installer.bmp"; DestDir: "{tmp}"; Flags: dontcopy
 
 [Code]
 const
   { In RustDesk: Einstellungen > Netzwerk > "Server-Konfiguration exportieren" }
   ServerConfig = '\==Qfi0DMQFGV5ZTQJVVM1lWO01keaVUcZNWVthFaVVTVX5GWNFWT0QTZhRUdUlnNiojI5V2aiwiIiojIpBXYiwiIiojI5FGblJnIsIybyBnLyVmclh2Y1dlLlR3btVmUiojI0N3boJye';
   ApiBaseUrl = 'https://admin.wucherer.pro';
-  FR_PRIVATE = 16;
 
 var
-  FontFilePath: String;
   InfoPage: TWizardPage;
+  LogoImage: TBitmapImage;
   ChkInstall: TNewCheckBox;
-  ChkUnattended: TNewCheckBox;
   InstallSummary: String;
   InstallSucceeded: Boolean;
-
-function AddFontResourceExW(lpszFilename: String; fl: Longint; pdv: Longint): Longint;
-  external 'AddFontResourceExW@gdi32.dll stdcall';
-function RemoveFontResourceExW(lpszFilename: String; fl: Longint; pdv: Longint): Longint;
-  external 'RemoveFontResourceExW@gdi32.dll stdcall';
 
 { Kryptografisch sicherer Zufall von Windows (RtlGenRandom) }
 function SystemFunction036(var Buffer: Cardinal; BufferLength: Cardinal): Integer;
@@ -78,11 +71,6 @@ end;
 procedure ToggleChkInstall(Sender: TObject);
 begin
   ChkInstall.Checked := not ChkInstall.Checked;
-end;
-
-procedure ToggleChkUnattended(Sender: TObject);
-begin
-  ChkUnattended.Checked := not ChkUnattended.Checked;
 end;
 
 function JsonEscape(const Value: String): String;
@@ -233,84 +221,74 @@ end;
 
 procedure InitializeWizard;
 var
-  TitleLbl, BodyLbl, LblInstall, LblUnattended: TNewStaticText;
+  TitleLbl, BodyLbl, ConsentLbl: TNewStaticText;
   Margin, IndentLeft: Integer;
 begin
-  { Schriftart (Revalia) nur für diesen Installer laden, nicht systemweit installieren.
-    FR_PRIVATE = nur für diesen Prozess sichtbar, wird beim Beenden automatisch entfernt. }
-  ExtractTemporaryFile('Revalia-Regular.ttf');
-  FontFilePath := ExpandConstant('{tmp}\Revalia-Regular.ttf');
-  AddFontResourceExW(FontFilePath, FR_PRIVATE, 0);
+  ExtractTemporaryFile('wucherer-pro-installer.bmp');
 
-  InfoPage := CreateCustomPage(wpWelcome, 'Wucherer.Pro Remote Support',
-    'Bitte bestätigen Sie die folgenden Punkte, um die Einrichtung fortzusetzen.');
+  InfoPage := CreateCustomPage(wpWelcome, 'Unbeaufsichtigte Fernwartung',
+    'Bitte lesen Sie die Hinweise zur Einrichtung aufmerksam durch.');
 
-  { ScaleX/ScaleY: an die Windows-Skalierung (100%/125%/150% …) anpassen,
-    sonst wirken die Kästchen bei höherer Skalierung abgeschnitten. }
   Margin := ScaleX(4);
   IndentLeft := Margin + ScaleX(28);
+
+  LogoImage := TBitmapImage.Create(InfoPage);
+  LogoImage.Parent := InfoPage.Surface;
+  LogoImage.Bitmap.LoadFromFile(ExpandConstant('{tmp}\wucherer-pro-installer.bmp'));
+  LogoImage.Stretch := True;
+  LogoImage.Center := True;
+  LogoImage.Width := ScaleX(132);
+  LogoImage.Height := ScaleY(132);
+  LogoImage.Left := (InfoPage.SurfaceWidth - LogoImage.Width) div 2;
+  LogoImage.Top := ScaleY(4);
 
   TitleLbl := TNewStaticText.Create(InfoPage);
   TitleLbl.Parent := InfoPage.Surface;
   TitleLbl.AutoSize := True;
-  TitleLbl.Left := Margin;
-  TitleLbl.Top := 0;
-  TitleLbl.Font.Name := 'Revalia';
-  TitleLbl.Font.Size := 26;
-  TitleLbl.Caption := 'Wucherer.Pro';
+  TitleLbl.Font.Name := 'Segoe UI';
+  TitleLbl.Font.Size := 18;
+  TitleLbl.Font.Style := [fsBold];
+  TitleLbl.Caption := 'Wucherer.Pro Remote Support';
+  TitleLbl.Left := (InfoPage.SurfaceWidth - TitleLbl.Width) div 2;
+  TitleLbl.Top := LogoImage.Top + LogoImage.Height + ScaleY(14);
 
   BodyLbl := TNewStaticText.Create(InfoPage);
   BodyLbl.Parent := InfoPage.Surface;
   BodyLbl.Left := Margin;
-  BodyLbl.Top := TitleLbl.Top + TitleLbl.Height + ScaleY(18);
+  BodyLbl.Top := TitleLbl.Top + TitleLbl.Height + ScaleY(14);
   BodyLbl.Width := InfoPage.SurfaceWidth - Margin;
   BodyLbl.WordWrap := True;
   BodyLbl.Caption :=
-    'Wucherer.Pro Remote Support richtet Ihren gesicherten Fernwartungszugang ' +
-    'vollautomatisch ein. Nach Abschluss arbeitet die Software dauerhaft im ' +
-    'Hintergrund – eine weitere Einrichtung durch Sie ist nicht erforderlich.';
+    'Dieser Installer richtet den unbeaufsichtigten Fernzugriff für den mit Ihrem ' +
+    'Administrator vereinbarten Support ein. Der Fernwartungsdienst wird als ' +
+    'Windows-Dienst installiert und läuft im Hintergrund. Autorisierte ' +
+    'Administratoren können mit dem eingerichteten Zugangspasswort auch dann eine ' +
+    'Verbindung herstellen, wenn niemand am PC anwesend ist.' + #13#10#13#10 +
+    'Führen Sie die Installation nur aus, wenn Sie dazu berechtigt sind und den ' +
+    'Fernzugriff für diesen PC beauftragt haben. Für Fragen oder zur Deaktivierung ' +
+    'des Zugangs wenden Sie sich an Ihren zuständigen Administrator.';
   BodyLbl.AdjustHeight;
 
   ChkInstall := TNewCheckBox.Create(InfoPage);
   ChkInstall.Parent := InfoPage.Surface;
   ChkInstall.Caption := '';
   ChkInstall.Left := Margin;
-  ChkInstall.Top := BodyLbl.Top + BodyLbl.Height + ScaleY(22);
+  ChkInstall.Top := BodyLbl.Top + BodyLbl.Height + ScaleY(20);
   ChkInstall.Width := ScaleX(24);
   ChkInstall.Height := ScaleY(24);
 
-  LblInstall := TNewStaticText.Create(InfoPage);
-  LblInstall.Parent := InfoPage.Surface;
-  LblInstall.Left := IndentLeft;
-  LblInstall.Top := ChkInstall.Top;
-  LblInstall.Width := InfoPage.SurfaceWidth - IndentLeft;
-  LblInstall.WordWrap := True;
-  LblInstall.OnClick := @ToggleChkInstall;
-  LblInstall.Caption :=
-    'Ich bestätige, dass Wucherer.Pro Remote Support installiert wird, dauerhaft im ' +
-    'Hintergrund läuft und keine weitere Konfiguration durch mich erfordert.';
-  LblInstall.AdjustHeight;
-
-  ChkUnattended := TNewCheckBox.Create(InfoPage);
-  ChkUnattended.Parent := InfoPage.Surface;
-  ChkUnattended.Caption := '';
-  ChkUnattended.Left := Margin;
-  ChkUnattended.Top := LblInstall.Top + LblInstall.Height + ScaleY(18);
-  ChkUnattended.Width := ScaleX(24);
-  ChkUnattended.Height := ScaleY(24);
-
-  LblUnattended := TNewStaticText.Create(InfoPage);
-  LblUnattended.Parent := InfoPage.Surface;
-  LblUnattended.Left := IndentLeft;
-  LblUnattended.Top := ChkUnattended.Top;
-  LblUnattended.Width := InfoPage.SurfaceWidth - IndentLeft;
-  LblUnattended.WordWrap := True;
-  LblUnattended.OnClick := @ToggleChkUnattended;
-  LblUnattended.Caption :=
-    'Ich bin damit einverstanden, dass Wucherer.Pro diesen PC für das besprochene ' +
-    'Anliegen fernwartet. Mir ist bekannt, dass ein Zugriff mit dem eingerichteten ' +
-    'Zugangspasswort auch möglich ist, wenn gerade niemand am PC sitzt.';
-  LblUnattended.AdjustHeight;
+  ConsentLbl := TNewStaticText.Create(InfoPage);
+  ConsentLbl.Parent := InfoPage.Surface;
+  ConsentLbl.Left := IndentLeft;
+  ConsentLbl.Top := ChkInstall.Top;
+  ConsentLbl.Width := InfoPage.SurfaceWidth - IndentLeft;
+  ConsentLbl.WordWrap := True;
+  ConsentLbl.OnClick := @ToggleChkInstall;
+  ConsentLbl.Caption :=
+    'Ich habe die Hinweise gelesen, bin zur Installation auf diesem PC berechtigt ' +
+    'und stimme dem beschriebenen unbeaufsichtigten Fernzugriff für den ' +
+    'vereinbarten Supportzweck zu.';
+  ConsentLbl.AdjustHeight;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -318,19 +296,13 @@ begin
   Result := True;
   if (InfoPage <> nil) and (CurPageID = InfoPage.ID) then
   begin
-    if not (ChkInstall.Checked and ChkUnattended.Checked) then
+    if not ChkInstall.Checked then
     begin
-      MsgBox('Bitte bestätigen Sie beide Punkte, um mit der Einrichtung fortzufahren.',
+      MsgBox('Bitte bestätigen Sie die Hinweise zum unbeaufsichtigten Fernzugriff, um mit der Einrichtung fortzufahren.',
         mbError, MB_OK);
       Result := False;
     end;
   end;
-end;
-
-procedure DeinitializeSetup;
-begin
-  if FontFilePath <> '' then
-    RemoveFontResourceExW(FontFilePath, FR_PRIVATE, 0);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
