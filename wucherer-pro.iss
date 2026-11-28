@@ -29,7 +29,6 @@ SetupWindowTitle=Wucherer.Pro Remote Support – %1
 
 [Files]
 Source: "rustdesk.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
-Source: "wucherer-pro-installer.bmp"; DestDir: "{tmp}"; Flags: dontcopy
 
 [Code]
 const
@@ -39,7 +38,6 @@ const
 
 var
   InfoPage: TWizardPage;
-  LogoImage: TBitmapImage;
   ChkInstall: TNewCheckBox;
   InstallSummary: String;
   InstallSucceeded: Boolean;
@@ -221,59 +219,36 @@ end;
 
 procedure InitializeWizard;
 var
-  TitleLbl, BodyLbl, ConsentLbl: TNewStaticText;
+  BodyLbl, ConsentLbl: TNewStaticText;
   Margin, IndentLeft: Integer;
 begin
-  ExtractTemporaryFile('wucherer-pro-installer.bmp');
+  InfoPage := CreateCustomPage(wpWelcome, 'Wucherer.Pro Remote Support',
+    'Hinweise zum unbeaufsichtigten Fernzugriff für den IT-Support.');
 
-  InfoPage := CreateCustomPage(wpWelcome, 'Unbeaufsichtigte Fernwartung',
-    'Bitte lesen Sie die Hinweise zur Einrichtung aufmerksam durch.');
-
-  Margin := ScaleX(4);
+  Margin := ScaleX(8);
   IndentLeft := Margin + ScaleX(28);
-
-  LogoImage := TBitmapImage.Create(InfoPage);
-  LogoImage.Parent := InfoPage.Surface;
-  LogoImage.Bitmap.LoadFromFile(ExpandConstant('{tmp}\wucherer-pro-installer.bmp'));
-  LogoImage.Stretch := True;
-  LogoImage.Center := True;
-  LogoImage.Width := ScaleX(132);
-  LogoImage.Height := ScaleY(132);
-  LogoImage.Left := (InfoPage.SurfaceWidth - LogoImage.Width) div 2;
-  LogoImage.Top := ScaleY(4);
-
-  TitleLbl := TNewStaticText.Create(InfoPage);
-  TitleLbl.Parent := InfoPage.Surface;
-  TitleLbl.AutoSize := True;
-  TitleLbl.Font.Name := 'Segoe UI';
-  TitleLbl.Font.Size := 18;
-  TitleLbl.Font.Style := [fsBold];
-  TitleLbl.Caption := 'Wucherer.Pro Remote Support';
-  TitleLbl.Left := (InfoPage.SurfaceWidth - TitleLbl.Width) div 2;
-  TitleLbl.Top := LogoImage.Top + LogoImage.Height + ScaleY(14);
 
   BodyLbl := TNewStaticText.Create(InfoPage);
   BodyLbl.Parent := InfoPage.Surface;
   BodyLbl.Left := Margin;
-  BodyLbl.Top := TitleLbl.Top + TitleLbl.Height + ScaleY(14);
-  BodyLbl.Width := InfoPage.SurfaceWidth - Margin;
+  BodyLbl.Top := ScaleY(8);
+  BodyLbl.Width := InfoPage.SurfaceWidth - (Margin * 2);
   BodyLbl.WordWrap := True;
   BodyLbl.Caption :=
-    'Dieser Installer richtet den unbeaufsichtigten Fernzugriff für den mit Ihrem ' +
-    'Administrator vereinbarten Support ein. Der Fernwartungsdienst wird als ' +
-    'Windows-Dienst installiert und läuft im Hintergrund. Autorisierte ' +
-    'Administratoren können mit dem eingerichteten Zugangspasswort auch dann eine ' +
-    'Verbindung herstellen, wenn niemand am PC anwesend ist.' + #13#10#13#10 +
-    'Führen Sie die Installation nur aus, wenn Sie dazu berechtigt sind und den ' +
-    'Fernzugriff für diesen PC beauftragt haben. Für Fragen oder zur Deaktivierung ' +
-    'des Zugangs wenden Sie sich an Ihren zuständigen Administrator.';
+    'Dieser Installer richtet den unbeaufsichtigten Fernzugriff für den IT-Support ein.' + #13#10#13#10 +
+    'Der Fernwartungsdienst wird als Windows-Dienst installiert und läuft im Hintergrund. ' +
+    'Autorisierte Support-Administratoren können sich mit den entsprechenden Zugangsdaten ' +
+    'jederzeit mit diesem Computer verbinden – auch wenn kein Benutzer angemeldet ist.' + #13#10#13#10 +
+    'Bitte führen Sie die Installation nur aus, wenn der Fernzugriff mit Ihrem zuständigen ' +
+    'IT-Administrator abgestimmt wurde.' + #13#10#13#10 +
+    'Bei Fragen oder zur Deaktivierung des Fernzugriffs wenden Sie sich bitte an Ihren IT-Administrator.';
   BodyLbl.AdjustHeight;
 
   ChkInstall := TNewCheckBox.Create(InfoPage);
   ChkInstall.Parent := InfoPage.Surface;
   ChkInstall.Caption := '';
   ChkInstall.Left := Margin;
-  ChkInstall.Top := BodyLbl.Top + BodyLbl.Height + ScaleY(20);
+  ChkInstall.Top := BodyLbl.Top + BodyLbl.Height + ScaleY(18);
   ChkInstall.Width := ScaleX(24);
   ChkInstall.Height := ScaleY(24);
 
@@ -281,13 +256,12 @@ begin
   ConsentLbl.Parent := InfoPage.Surface;
   ConsentLbl.Left := IndentLeft;
   ConsentLbl.Top := ChkInstall.Top;
-  ConsentLbl.Width := InfoPage.SurfaceWidth - IndentLeft;
+  ConsentLbl.Width := InfoPage.SurfaceWidth - IndentLeft - Margin;
   ConsentLbl.WordWrap := True;
   ConsentLbl.OnClick := @ToggleChkInstall;
   ConsentLbl.Caption :=
-    'Ich habe die Hinweise gelesen, bin zur Installation auf diesem PC berechtigt ' +
-    'und stimme dem beschriebenen unbeaufsichtigten Fernzugriff für den ' +
-    'vereinbarten Supportzweck zu.';
+    'Ich bestätige, dass der Fernzugriff mit meinem zuständigen IT-Administrator abgestimmt ist ' +
+    'und ich zur Installation auf diesem PC berechtigt bin.';
   ConsentLbl.AdjustHeight;
 end;
 
@@ -298,7 +272,7 @@ begin
   begin
     if not ChkInstall.Checked then
     begin
-      MsgBox('Bitte bestätigen Sie die Hinweise zum unbeaufsichtigten Fernzugriff, um mit der Einrichtung fortzufahren.',
+      MsgBox('Bitte bestätigen Sie die Abstimmung mit Ihrem IT-Administrator und Ihre Berechtigung zur Installation.',
         mbError, MB_OK);
       Result := False;
     end;
