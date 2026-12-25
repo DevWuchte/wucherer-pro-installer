@@ -197,12 +197,13 @@ begin
     MsgBox('Dieser Installer kann nur über deinen persönlichen Einladungslink gestartet werden. Öffne bitte den Link aus der E-Mail und lade den Installer dort herunter.', mbError, MB_OK);
 end;
 
-function RegisterDevice(const Token, DeviceId, DeviceName, DeviceKey, Password: String; var ErrorMessage: String): Boolean;
+function RegisterDevice(const Token, DeviceId, DeviceName, DeviceKey, Password: String; var ErrorMessage: String; var NeedsConfirmation: Boolean): Boolean;
 var
   Request: Variant;
   Payload: String;
 begin
   Result := False;
+  NeedsConfirmation := False;
   ErrorMessage := '';
   if not IsValidEnrollmentToken(Token) then begin ErrorMessage := 'Der persönliche Installationslink ist ungültig oder abgelaufen.'; Exit; end;
   if (DeviceId = '') or (DeviceId = '(nicht lesbar)') then begin ErrorMessage := 'Die Geräte-ID konnte nach der Installation nicht ausgelesen werden.'; Exit; end;
@@ -214,6 +215,7 @@ begin
     Request.SetRequestHeader('Content-Type', 'application/json');
     Request.Send(Payload);
     Result := (Request.Status = 200) or (Request.Status = 201);
+    if Result then NeedsConfirmation := Pos('"accessMode":"confirm"', String(Request.ResponseText)) > 0;
     if not Result then ErrorMessage := 'Die Geräteanmeldung wurde vom Server abgelehnt (' + IntToStr(Request.Status) + ').';
   except
     ErrorMessage := 'Der Server konnte nicht erreicht werden.';
@@ -226,7 +228,7 @@ var
   Margin, IndentLeft: Integer;
 begin
   InfoPage := CreateCustomPage(wpWelcome, 'Wucherer.Pro Remote Support',
-    'Hinweise zum unbeaufsichtigten Fernzugriff für den IT-Support.');
+    'Hinweise zum Fernzugriff für den IT-Support.');
 
   Margin := ScaleX(8);
   IndentLeft := Margin + ScaleX(28);
@@ -238,10 +240,11 @@ begin
   BodyLbl.Width := InfoPage.SurfaceWidth - (Margin * 2);
   BodyLbl.WordWrap := True;
   BodyLbl.Caption :=
-    'Dieser Installer richtet den unbeaufsichtigten Fernzugriff für den IT-Support ein.' + #13#10#13#10 +
+    'Dieser Installer richtet den Fernzugriff für den IT-Support ein.' + #13#10#13#10 +
     'Der Fernwartungsdienst wird als Windows-Dienst installiert und läuft im Hintergrund. ' +
     'Autorisierte Support-Administratoren können sich mit den entsprechenden Zugangsdaten ' +
-    'jederzeit mit diesem Computer verbinden – auch wenn kein Benutzer angemeldet ist.' + #13#10#13#10 +
+    'mit diesem Computer verbinden – je nach Vereinbarung erst nach Ihrer Bestätigung oder jederzeit, ' +
+    'auch wenn kein Benutzer angemeldet ist.' + #13#10#13#10 +
     'Bitte führen Sie die Installation nur aus, wenn der Fernzugriff mit Ihrem zuständigen ' +
     'IT-Administrator abgestimmt wurde.' + #13#10#13#10 +
     'Bei Fragen oder zur Deaktivierung des Fernzugriffs wenden Sie sich bitte an Ihren IT-Administrator.';
@@ -298,7 +301,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   i: Integer;
   Exe, Pw, Id, IdFile, Token, HostName, DeviceKey, RegistrationError, ServerWarning: String;
-  Registered: Boolean;
+  Registered, NeedsConfirmation: Boolean;
   S: AnsiString;
 begin
   if CurStep <> ssPostInstall then
@@ -374,7 +377,14 @@ begin
   else
   begin
     DeviceKey := GetOrCreateDeviceKey();
-    Registered := RegisterDevice(Token, Id, HostName, DeviceKey, Pw, RegistrationError);
+    Registered := RegisterDevice(Token, Id, HostName, DeviceKey, Pw, RegistrationError, NeedsConfirmation);
+    if NeedsConfirmation then
+    begin
+      { Die Verwaltung verlangt, dass der Kunde jeden Zugriff bestätigt. }
+      RunHidden(Exe, '--option approve-mode click');
+      if CompareText(ReadClientOption(Exe, 'approve-mode'), 'click') <> 0 then
+        ServerWarning := ServerWarning + #13#10#13#10 + 'Achtung: Die Bestätigung vor jedem Zugriff konnte nicht eingerichtet werden. Bitte informieren Sie Ihren Administrator.';
+    end;
   end;
   InstallSucceeded := Registered;
   if Registered then
