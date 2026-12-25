@@ -33,7 +33,10 @@ Source: "rustdesk.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 [Code]
 const
   { In RustDesk: Einstellungen > Netzwerk > "Server-Konfiguration exportieren" }
-  ServerConfig = '\==Qfi0DMQFGV5ZTQJVVM1lWO01keaVUcZNWVthFaVVTVX5GWNFWT0QTZhRUdUlnNiojI5V2aiwiIiojIpBXYiwiIiojI5FGblJnIsIybyBnLyVmclh2Y1dlLlR3btVmUiojI0N3boJye';
+  ServerConfig = '==Qfi0DMQFGV5ZTQJVVM1lWO01keaVUcZNWVthFaVVTVX5GWNFWT0QTZhRUdUlnNiojI5V2aiwiIiojIpBXYiwiIiojI5FGblJnIsIybyBnLyVmclh2Y1dlLlR3btVmUiojI0N3boJye';
+  ServerHost = 'remote.wucherer.pro';
+  { Öffentlicher Schlüssel des Servers, kein Geheimnis. }
+  ServerKey = '6yTuDae44MaMXnWU5UhXmUcYqEZzMt9iu1UIA6yTaP0=';
   ApiBaseUrl = 'https://admin.wucherer.pro';
 
 var
@@ -202,7 +205,7 @@ begin
   Result := False;
   ErrorMessage := '';
   if not IsValidEnrollmentToken(Token) then begin ErrorMessage := 'Der persönliche Installationslink ist ungültig oder abgelaufen.'; Exit; end;
-  if (DeviceId = '') or (DeviceId = '(nicht lesbar)') then begin ErrorMessage := 'Die RustDesk-ID konnte nach der Installation nicht ausgelesen werden.'; Exit; end;
+  if (DeviceId = '') or (DeviceId = '(nicht lesbar)') then begin ErrorMessage := 'Die Geräte-ID konnte nach der Installation nicht ausgelesen werden.'; Exit; end;
   Payload := '{"enrollmentToken":"' + JsonEscape(Token) + '","rustdeskId":"' + JsonEscape(DeviceId) + '","deviceKey":"' + JsonEscape(DeviceKey) + '","name":"' + JsonEscape(DeviceName) + '","platform":"Windows","publicKey":null,"credential":"' + JsonEscape(Password) + '"}';
   try
     Request := CreateOleObject('WinHttp.WinHttpRequest.5.1');
@@ -279,10 +282,22 @@ begin
   end;
 end;
 
+function ReadClientOption(const Exe, Name: String): String;
+var
+  OutFile: String;
+  S: AnsiString;
+begin
+  Result := '';
+  OutFile := ExpandConstant('{tmp}\option.txt');
+  RunHidden(ExpandConstant('{cmd}'), '/c ""' + Exe + '" --option ' + Name + ' > "' + OutFile + '" 2>&1"');
+  if LoadStringFromFile(OutFile, S) then
+    Result := Trim(String(S));
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   i: Integer;
-  Exe, Pw, Id, IdFile, Token, HostName, DeviceKey, RegistrationError: String;
+  Exe, Pw, Id, IdFile, Token, HostName, DeviceKey, RegistrationError, ServerWarning: String;
   Registered: Boolean;
   S: AnsiString;
 begin
@@ -314,6 +329,12 @@ begin
 
   { 2. Server-Konfiguration, Dauerpasswort und Einstellungen setzen }
   RunHidden(Exe, '--config "' + ServerConfig + '"');
+  { Zusätzlich einzeln setzen: Eine fehlerhafte ServerConfig ignoriert der Client ohne Meldung. }
+  if ServerHost <> '' then
+  begin
+    RunHidden(Exe, '--option custom-rendezvous-server ' + ServerHost);
+    RunHidden(Exe, '--option key ' + ServerKey);
+  end;
   RunHidden(Exe, '--password ' + Pw);
   RunHidden(Exe, '--option allow-auto-update Y');
   RunHidden(Exe, '--option verification-method use-permanent-password');
@@ -332,6 +353,10 @@ begin
   RunHidden(ExpandConstant('{sys}\net.exe'), 'start RustDesk');
   Sleep(8000);
 
+  ServerWarning := '';
+  if (ServerHost <> '') and (CompareText(ReadClientOption(Exe, 'custom-rendezvous-server'), ServerHost) <> 0) then
+    ServerWarning := #13#10#13#10 + 'Achtung: Die Server-Einstellung konnte nicht bestätigt werden. Bitte informieren Sie Ihren Administrator.';
+
   { 4. ID auslesen (ohne "more", das sonst hängen bleiben kann) }
   IdFile := ExpandConstant('{tmp}\rid.txt');
   RunHidden(ExpandConstant('{cmd}'), '/c ""' + Exe + '" --get-id > "' + IdFile + '" 2>&1"');
@@ -344,7 +369,7 @@ begin
   if (Id = '') or (Id = '(nicht lesbar)') then
   begin
     Registered := False;
-    RegistrationError := 'Die RustDesk-ID konnte nach der Installation nicht ausgelesen werden.';
+    RegistrationError := 'Die Geräte-ID konnte nach der Installation nicht ausgelesen werden.';
   end
   else
   begin
@@ -354,18 +379,20 @@ begin
   InstallSucceeded := Registered;
   if Registered then
     InstallSummary := 'Das Gerät wurde automatisch Ihrem Kundenkonto zugeordnet.' + #13#10#13#10 +
-      'RustDesk-ID: ' + Id + #13#10#13#10 +
+      'Geräte-ID: ' + Id + #13#10#13#10 +
       'Ihr Administrator findet die ID und das automatisch eingerichtete Passwort in der Admin-Oberfläche unter „Geräte“ → „Passwort anzeigen“.'
   else if Token <> '' then
     InstallSummary := 'Die Installation ist abgeschlossen, aber die automatische Anmeldung an die Verwaltung ist fehlgeschlagen.' + #13#10 +
       RegistrationError + #13#10#13#10 +
-      'RustDesk-ID: ' + Id + #13#10#13#10 +
-      'Bitte wenden Sie sich an Ihren Administrator, bevor die Fernwartung beginnt.'
+      'Geräte-ID: ' + Id + #13#10#13#10 +
+      'Neues Zugangspasswort: ' + Pw + #13#10#13#10 +
+      'Bitte geben Sie ID und Passwort nur direkt an Ihren Administrator weiter. Ein früheres Passwort gilt nicht mehr.'
   else
     InstallSummary := 'Die Installation ist abgeschlossen.' + #13#10#13#10 +
-      'RustDesk-ID: ' + Id + #13#10 +
+      'Geräte-ID: ' + Id + #13#10 +
       'Zugangspasswort: ' + Pw + #13#10#13#10 +
       'Bitte teilen Sie die Verbindungsdaten nur direkt mit Ihrem Administrator.';
+  InstallSummary := InstallSummary + ServerWarning;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
